@@ -1,11 +1,14 @@
 from sentence_transformers import SentenceTransformer
 
+from app.config import settings
+
 _model = None
 
 def get_embedding_model():
     global _model
     if _model is None:
-        _model = SentenceTransformer("all-MiniLM-L6-v2")
+        token = settings.hf_token or None
+        _model = SentenceTransformer("BAAI/bge-large-en-v1.5", device="cpu", token=token)
     return _model
 
 def embed_texts(texts: list[str]) -> list[list[float]]:

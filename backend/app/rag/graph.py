@@ -7,6 +7,7 @@ from app.rag.llm import generate_answer, get_llm_client
 class RAGState(TypedDict):
     question: str
     document_id: int
+    chat_history: Optional[list]
     needs_retrieval: bool
     retrieved_chunks: Optional[list]
     retrieved_metadata: Optional[list]
@@ -23,7 +24,7 @@ def router_node(state: RAGState) -> RAGState:
 
 def retrieve_node(state: RAGState) -> RAGState:
     query_vec = embed_texts([state["question"]])[0]
-    results = query_store(query_vec, document_id=state["document_id"], top_k=3)
+    results = query_store(query_vec, document_id=state["document_id"])
     state["retrieved_chunks"] = results["documents"][0] if results["documents"] else []
     state["retrieved_metadata"] = results["metadatas"][0] if results["metadatas"] else []
     state["context"] = "\n\n".join(state["retrieved_chunks"])
@@ -35,21 +36,34 @@ def grade_node(state: RAGState) -> RAGState:
         return state
 
     client = get_llm_client()
-    grading_prompt = f"""Given the question and retrieved context, answer only "yes" or "no": is this context relevant enough to answer the question?
+    relevant_chunks = []
+    relevant_metadata = []
 
+    for chunk, meta in zip(state["retrieved_chunks"], state["retrieved_metadata"]):
+        grading_prompt = f"""Given the question and a single chunk of text, answer only "yes" or "no": is this chunk relevant to answering the question?
         Question: {state["question"]}
-        Context: {state["context"]}
-
+        Chunk: {chunk}
         Relevant (yes/no):"""
 
-    response = client.chat.completions.create(
-        messages=[{"role": "user", "content": grading_prompt}],
-        model="llama-3.3-70b-versatile",
-        max_tokens=20
-    )
-    verdict = response.choices[0].message.content.strip().lower()
-    print(f"DEBUG grading verdict: '{verdict}'")
-    state["is_relevant"] = "yes" in verdict
+        response = client.chat.completions.create(
+            messages=[{"role": "user", "content": grading_prompt}],
+            model="groq/compound-mini",
+            max_tokens=150
+        )
+        msg = response.choices[0].message
+        content = (msg.content or "").strip().lower()
+        reasoning = getattr(msg, "reasoning", "") or ""
+        verdict = content or reasoning.lower()
+        print(f"DEBUG grading verdict for chunk: '{verdict[:50]}'")
+
+        if "yes" in verdict:
+            relevant_chunks.append(chunk)
+            relevant_metadata.append(meta)
+
+    state["retrieved_chunks"] = relevant_chunks
+    state["retrieved_metadata"] = relevant_metadata
+    state["context"] = "\n\n".join(relevant_chunks)
+    state["is_relevant"] = len(relevant_chunks) > 0
     return state
 
 def generate_node(state: RAGState) -> RAGState:
@@ -63,7 +77,7 @@ def generate_node(state: RAGState) -> RAGState:
         state["sources"] = []
         return state
 
-    state["answer"] = generate_answer(state["context"], state["question"])
+    state["answer"] = generate_answer(state["context"], state["question"], chat_history=state.get("chat_history", []))
     pages = sorted(set(m["page_number"] for m in state.get("retrieved_metadata", [])))
     state["sources"] = pages
     return state
@@ -74,7 +88,7 @@ def route_after_router(state: RAGState) -> str:
 def route_after_grade(state: RAGState) -> str:
     return "generate"
 
-def run_rag_stream(question: str, document_id: int):
+def run_rag_stream(question: str, document_id: int, chat_history: list = None):
     from app.rag.embeddings import embed_texts
     from app.rag.vectorstore import query_store
     from app.rag.llm import generate_answer_stream, get_llm_client
@@ -88,7 +102,7 @@ def run_rag_stream(question: str, document_id: int):
         return
 
     query_vec = embed_texts([question])[0]
-    results = query_store(query_vec, document_id=document_id, top_k=3)
+    results = query_store(query_vec, document_id=document_id)
     chunks = results["documents"][0] if results["documents"] else []
     metadatas = results["metadatas"][0] if results["metadatas"] else []
     context = "\n\n".join(chunks)
@@ -99,30 +113,40 @@ def run_rag_stream(question: str, document_id: int):
         return
 
     client = get_llm_client()
-    grading_prompt = f"""Given the question and retrieved context, answer only "yes" or "no": is this context relevant enough to answer the question?
+    relevant_chunks = []
+    relevant_metadatas = []
 
+    for chunk, meta in zip(chunks, metadatas):
+        grading_prompt = f"""Given the question and a single chunk of text, answer only "yes" or "no": is this chunk relevant to answering the question?
         Question: {question}
-        Context: {context}
-
+        Chunk: {chunk}
         Relevant (yes/no):"""
 
-    response = client.chat.completions.create(
-        messages=[{"role": "user", "content": grading_prompt}],
-        model="llama-3.3-70b-versatile",
-        max_tokens=20
-    )
+        response = client.chat.completions.create(
+            messages=[{"role": "user", "content": grading_prompt}],
+            model="groq/compound-mini",
+            max_tokens=150
+        )
+        msg = response.choices[0].message
+        content = (msg.content or "").strip().lower()
+        reasoning = getattr(msg, "reasoning", "") or ""
+        verdict = content or reasoning.lower()
 
-    verdict = response.choices[0].message.content.strip().lower()
+        if "yes" in verdict:
+            relevant_chunks.append(chunk)
+            relevant_metadatas.append(meta)
 
-    if "yes" not in verdict:
+    if not relevant_chunks:
         yield {"type": "token", "content": "I couldn't find relevant information in the document to answer that."}
         yield {"type": "sources", "content": []}
         return
 
-    for token in generate_answer_stream(context, question):
+    context = "\n\n".join(relevant_chunks)
+
+    for token in generate_answer_stream(context, question, chat_history=chat_history or []):
         yield {"type": "token", "content": token}
 
-    pages = sorted(set(m["page_number"] for m in metadatas))
+    pages = sorted(set(m["page_number"] for m in relevant_metadatas))
     yield {"type": "sources", "content": pages}
 
 

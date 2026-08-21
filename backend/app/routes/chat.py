@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy import desc
 from app.database import get_db
 from app.models import User, Document, Message
 from app.schemas import ChatRequest, ChatResponse
@@ -38,10 +39,20 @@ async def chat(
     if document.status != "indexed":
         raise HTTPException(status_code=400, detail=f"Document is not ready (status: {document.status})")
 
+    history_result = await db.execute(
+        select(Message)
+        .where(Message.document_id == document.id)
+        .order_by(desc(Message.created_at))
+        .limit(6)
+    )
+    history_msgs = history_result.scalars().all()
+    chat_history = [{"role": m.role, "content": m.content} for m in reversed(history_msgs)]
+
     rag_app = get_rag_app()
     result = rag_app.invoke({
         "question": request.question,
-        "document_id": document.id
+        "document_id": document.id,
+        "chat_history": chat_history
     })
 
     answer = result["answer"]
@@ -74,11 +85,20 @@ async def chat_stream(
     if document.status != "indexed":
         raise HTTPException(status_code=400, detail=f"Document is not ready (status: {document.status})")
 
+    history_result = await db.execute(
+        select(Message)
+        .where(Message.document_id == document.id)
+        .order_by(desc(Message.created_at))
+        .limit(6)
+    )
+    history_msgs = history_result.scalars().all()
+    chat_history = [{"role": m.role, "content": m.content} for m in reversed(history_msgs)]
+
     async def event_generator():
         full_answer = ""
         final_sources = []
 
-        for event in run_rag_stream(request.question, document.id):
+        for event in run_rag_stream(request.question, document.id, chat_history=chat_history):
             if event["type"] == "token":
                 full_answer += event["content"]
                 yield f"data: {json.dumps({'token': event['content']})}\n\n"

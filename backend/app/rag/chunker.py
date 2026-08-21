@@ -1,4 +1,5 @@
 import fitz
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 def extract_text_by_page(filepath: str) -> list[dict]:
     doc = fitz.open(filepath)
@@ -11,24 +12,15 @@ def extract_text_by_page(filepath: str) -> list[dict]:
     return pages
 
 def chunk_text(text: str, chunk_size: int = 1000, overlap:int = 200) -> list[str]:
-    chunks = []
-    start = 0
-    while start < len(text):
-        end = start + chunk_size
-        chunk = text[start:end]
-        chunks.append(chunk)
-        start += chunk_size - overlap
-    return chunks
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=chunk_size,
+        chunk_overlap=overlap,
+        separators=["\n\n", "\n", "."," "]
+    )
+    return splitter.split_text(text)
 
 def chunk_document(filepath: str, chunk_size: int = 1000, overlap: int = 200) -> list[dict]:
     pages = extract_text_by_page(filepath)
-    all_chunks = []
-
-    for page in pages:
-        page_chunks = chunk_text(page["text"], chunk_size, overlap)
-        for chunk in page_chunks:
-            all_chunks.append({
-                "text": chunk,
-                "page_number": page["page_number"]
-            })
-    return all_chunks
+    full_text = " ".join([page["text"] for page in pages])
+    text_chunks = chunk_text(chunk_size=chunk_size, overlap=overlap, text=full_text)
+    return [{"text" : chunk, "page_number": 0} for chunk in text_chunks]
