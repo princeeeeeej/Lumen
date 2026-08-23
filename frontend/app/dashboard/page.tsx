@@ -1,27 +1,43 @@
 'use client';
 
-import { Brain, Loader2, Send, User2Icon } from 'lucide-react';
-import { use, useEffect, useState } from 'react';
+import { FileText, Loader2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useDocumentStore } from '../store/documentStore';
+import dynamic from 'next/dynamic';
+import MobileTabs from '@/components/chat/MobileTabs';
+import ChatMessage, { MessageData } from '@/components/chat/ChatMessage';
+import ChatInput from '@/components/chat/ChatInput';
 
-interface MessageOut {
-  role?: string;
-  content?: string;
-  sources?: number[];
-}
-
-export interface Message {
-  role: 'user' | 'assistant';
-  content: string;
-  sources: number[];
-}
+const PDFViewer = dynamic(() => import('@/components/PDFViewer'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-full items-center justify-center text-gray-400">
+      <Loader2 className="animate-spin text-[#adf73f] mr-2" size={20} />
+      <span>Loading viewer...</span>
+    </div>
+  ),
+});
 
 export default function DashboardPage() {
   const [question, setQuestion] = useState('');
   const { selectedDoc } = useDocumentStore();
-  const [messages, setMessages] = useState<MessageOut[]>([]);
+  const [messages, setMessages] = useState<MessageData[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [sending, setSending] = useState(false);
+
+  // Mobile Tab Toggle State: 'chat' | 'pdf'
+  const [mobileTab, setMobileTab] = useState<'chat' | 'pdf'>('chat');
+
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // Auto-scroll chat to bottom
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages, sending]);
 
   useEffect(() => {
     if (!selectedDoc) {
@@ -48,7 +64,7 @@ export default function DashboardPage() {
           return;
         }
 
-        const data: MessageOut[] = await res.json();
+        const data: MessageData[] = await res.json();
         setMessages(data);
       } catch (err) {
         console.error(err);
@@ -63,22 +79,26 @@ export default function DashboardPage() {
 
   if (!selectedDoc) {
     return (
-      <div className="flex-1 flex items-center justify-center text-[#888787] text-sm">
-        Select a document from the sidebar to start chatting
+      <div className="flex-1 flex flex-col items-center justify-center text-[#888] text-sm p-6 text-center h-full">
+        <FileText size={40} className="mb-3 text-[#333]" />
+        <p>Select a document from the sidebar to start chatting</p>
       </div>
     );
   }
 
   const sendQuestion = async () => {
-    if (!selectedDoc || !question.trim()) return;
+    if (!selectedDoc || !question.trim() || sending) return;
 
     const token = localStorage.getItem('token');
+    const currentQuestion = question.trim();
+    setQuestion('');
+    setSending(true);
 
     setMessages((prev) => [
       ...prev,
       {
         role: 'user',
-        content: question,
+        content: currentQuestion,
         sources: [],
       },
       {
@@ -88,116 +108,167 @@ export default function DashboardPage() {
       },
     ]);
 
-    const currentQuestion = question;
-    setQuestion('');
+    try {
+      const response = await fetch('http://127.0.0.1:8000/api/chat/stream', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          document_id: selectedDoc.id,
+          question: currentQuestion,
+        }),
+      });
 
-    const response = await fetch('http://127.0.0.1:8000/api/chat/stream', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        document_id: selectedDoc.id,
-        question: currentQuestion,
-      }),
-    });
-
-    const reader = response.body!.getReader();
-    const decoder = new TextDecoder();
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      const chunk = decoder.decode(value);
-
-      for (const line of chunk.split('\n')) {
-        if (!line.startsWith('data: ')) continue;
-
-        const data = line.replace('data: ', '');
-
-        if (data === '[DONE]') return;
-
-        const parsed = JSON.parse(data);
-
-        if (parsed.token) {
-          setMessages((prev) => {
-            const copy = [...prev];
-            copy[copy.length - 1] = {
-              ...copy[copy.length - 1],
-              content: copy[copy.length - 1].content + parsed.token,
-            };
-            return copy;
-          });
+      if (!response.ok) {
+        let errorMsg = 'Failed to generate answer. Please try again.';
+        try {
+          const errData = await response.json();
+          if (errData.detail) errorMsg = errData.detail;
+        } catch {
+          // ignore json parse error
         }
-
-        if (parsed.sources) {
-          setMessages((prev) => {
-            const copy = [...prev];
+        setMessages((prev) => {
+          const copy = [...prev];
+          const lastMsg = copy[copy.length - 1];
+          if (lastMsg && lastMsg.role === 'assistant') {
             copy[copy.length - 1] = {
-              ...copy[copy.length - 1],
-              sources: parsed.sources,
+              ...lastMsg,
+              content: errorMsg,
             };
-            return copy;
-          });
+          }
+          return copy;
+        });
+        return;
+      }
+
+      if (!response.body) {
+        throw new Error('Readable stream not supported');
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value, { stream: true });
+
+        for (const line of chunk.split('\n')) {
+          if (!line.startsWith('data: ')) continue;
+
+          const data = line.replace('data: ', '').trim();
+
+          if (data === '[DONE]') break;
+
+          try {
+            const parsed = JSON.parse(data);
+
+            if (parsed.token) {
+              setMessages((prev) => {
+                const copy = [...prev];
+                const lastMsg = copy[copy.length - 1];
+                if (lastMsg && lastMsg.role === 'assistant') {
+                  copy[copy.length - 1] = {
+                    ...lastMsg,
+                    content: lastMsg.content + parsed.token,
+                  };
+                }
+                return copy;
+              });
+            }
+
+            if (parsed.sources) {
+              setMessages((prev) => {
+                const copy = [...prev];
+                const lastMsg = copy[copy.length - 1];
+                if (lastMsg && lastMsg.role === 'assistant') {
+                  copy[copy.length - 1] = {
+                    ...lastMsg,
+                    sources: parsed.sources,
+                  };
+                }
+                return copy;
+              });
+            }
+          } catch {
+            // Ignore malformed SSE chunks gracefully
+          }
         }
       }
+    } catch (err) {
+      console.error(err);
+      setMessages((prev) => {
+        const copy = [...prev];
+        const lastMsg = copy[copy.length - 1];
+        if (lastMsg && lastMsg.role === 'assistant' && !lastMsg.content) {
+          copy[copy.length - 1] = {
+            ...lastMsg,
+            content: 'Connection error or generation failed. Please try again.',
+          };
+        }
+        return copy;
+      });
+    } finally {
+      setSending(false);
     }
   };
 
   return (
-    <div className="flex flex-1 h-full">
-      <div className="w-1/2 border-r border-[#242424] bg-black">PDF</div>
-      <div className="flex w-1/2 flex-col">
-        <div className="flex-1 overflow-y-auto p-4 space-y-6">
+    <div className="flex flex-col md:flex-row flex-1 h-full w-full overflow-hidden bg-[#0c0c0c]">
+      {/* Mobile Screen Navigation Toggle Tabs */}
+      <MobileTabs activeTab={mobileTab} onTabChange={setMobileTab} />
+
+      {/* PDF View Container */}
+      <div
+        className={`w-full md:w-1/2 h-full border-r border-[#242424] flex-1 ${
+          mobileTab === 'pdf' ? 'block' : 'hidden md:block'
+        }`}
+      >
+        <PDFViewer
+          documentId={selectedDoc.id}
+          token={localStorage.getItem('token') ?? ''}
+        />
+      </div>
+
+      {/* Chat Conversation Container */}
+      <div
+        className={`w-full md:w-1/2 flex flex-col h-full flex-1 ${
+          mobileTab === 'chat' ? 'flex' : 'hidden md:flex'
+        }`}
+      >
+        {/* Messages Stream */}
+        <div className="flex-1 overflow-y-auto p-3 md:p-4 space-y-4">
           {loadingMessages ? (
-            <Loader2 className="animate-spin" />
+            <div className="flex h-full items-center justify-center">
+              <Loader2 className="animate-spin text-[#adf73f]" size={24} />
+            </div>
           ) : messages.length === 0 ? (
-            <p className="text-[#888787]">Ask your first question.</p>
+            <div className="flex flex-col items-center justify-center h-full text-[#666] text-sm">
+              <p>Ask your first question about this document.</p>
+            </div>
           ) : (
             messages.map((message, index) => (
-              <div
+              <ChatMessage
                 key={index}
-                className={`flex gap-1 items-center ${
-                  message.role === 'user' ? 'justify-end' : 'justify-start'
-                }`}
-              >
-                {message.role == 'user' ? <User2Icon /> : <Brain />}
-                <div
-                  className={`max-w-[80%] rounded-xl px-4 py-3  ${
-                    message.role === 'user'
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-[#181818] text-white'
-                  }`}
-                >
-                  {message.content}
-                </div>
-              </div>
+                message={message}
+                isLastMessage={index === messages.length - 1}
+                sending={sending}
+              />
             ))
           )}
+          <div ref={messagesEndRef} />
         </div>
-        <div className="border-t border-[#242424] p-4 w-full flex gap-2">
-          <input
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            placeholder="Ask a question..."
-            className="w-full rounded-md border border-[#242424] bg-[#111] p-3 text-white outline-none"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                sendQuestion();
-              }
-            }}
-          />
-          <button
-            className="p-4 rounded-md bg-blue-300"
-            onClick={sendQuestion}
-            disabled={sending}
-          >
-            <Send size={18} />
-          </button>
-        </div>
+
+        {/* Chat Input Bar */}
+        <ChatInput
+          question={question}
+          setQuestion={setQuestion}
+          onSend={sendQuestion}
+          sending={sending}
+        />
       </div>
     </div>
   );

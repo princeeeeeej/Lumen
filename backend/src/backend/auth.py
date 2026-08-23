@@ -1,13 +1,13 @@
 from datetime import datetime, timedelta
 from jose import jwt
 from passlib.context import CryptContext
-from app.config import settings
+from backend.config import settings
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from app.database import get_db
-from app.models import User
+from backend.database import get_db
+from backend.models import User
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 

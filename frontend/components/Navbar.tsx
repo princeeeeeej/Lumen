@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { Dispatch, SetStateAction, useEffect, useRef, useState } from "react";
 import ScrambleTextPlugin from "gsap/ScrambleTextPlugin";
 
-gsap.registerPlugin(ScrambleTextPlugin)
+gsap.registerPlugin(ScrambleTextPlugin);
 
 function NavLink({ children }: { children: string }) {
   const innerRef = useRef<HTMLDivElement>(null);
@@ -20,10 +20,14 @@ function NavLink({ children }: { children: string }) {
   };
 
   return (
-    <div className="relative overflow-hidden h-[1.2em] cursor-pointer" onMouseEnter={handleEnter} onMouseLeave={handleLeave}>
+    <div
+      className="relative overflow-hidden h-[1.2em] cursor-pointer text-gray-300 hover:text-white transition-colors"
+      onMouseEnter={handleEnter}
+      onMouseLeave={handleLeave}
+    >
       <div ref={innerRef} className="flex flex-col">
         <span>{children}</span>
-        <span>{children}</span>
+        <span className="text-[#adf73f]">{children}</span>
       </div>
     </div>
   );
@@ -55,7 +59,7 @@ function ScrambleText() {
     gsap.from(titleRef.current, { scrambleText: "#%&$0", duration: 0.8 });
   }, []);
 
-  return <h1 ref={titleRef} className="text-3xl text-black">Lumen</h1>;
+  return <h1 ref={titleRef} className="text-3xl text-white font-bold tracking-wide">Lumen</h1>;
 }
 
 export default function Navbar({
@@ -77,7 +81,7 @@ export default function Navbar({
   }, []);
 
   const MOBILE_LINKS = isAuthed
-    ? ["FEATURES", "PIPELINE", "LOG OUT"]
+    ? ["FEATURES", "PIPELINE", "DASHBOARD", "LOG OUT"]
     : ["FEATURES", "PIPELINE", "SIGN IN", "SIGN UP"];
 
   useGSAP(() => {
@@ -123,34 +127,35 @@ export default function Navbar({
   }, [isOpen]);
 
   return (
-    <div className="flex justify-between items-center mx-8 my-5">
-      <div className={`${isOpen ? "blur" : "bg-tansparent"}`}>
+    <nav className="flex justify-between items-center mx-4 md:mx-8 my-5 relative z-50">
+      <div className={`${isOpen ? "blur-xs" : "bg-transparent"}`}>
         <ScrambleText />
       </div>
 
+      {/* Desktop Navigation */}
       <div
         ref={navContainer}
-        className={`hidden md:flex items-center justify-between rounded-full py-1 gap-5 text-[#414141] ${isOpen ? "bg-blur" : "bg-[#dfdfdf]"}`}
+        className={`hidden md:flex items-center justify-between rounded-full py-1.5 px-2 gap-6 text-sm font-medium border border-[#242424] bg-[#141414] shadow-lg`}
       >
-        <div className="flex gap-5 pl-6">
+        <div className="flex gap-6 pl-4">
           <NavLink>FEATURES</NavLink>
           <NavLink>PIPELINE</NavLink>
         </div>
-        <div className="flex items-center gap-5 px-1">
+        <div className="flex items-center gap-5">
           {isAuthed ? (
             <>
-            <Link href="/dashboard">
+              <Link href="/dashboard">
                 <NavLink>DASHBOARD</NavLink>
               </Link>
-            <MagneticButton>
-              <div
-                className="flex items-center gap-1 cursor-pointer bg-[#adf73f] text-black rounded-[20px] px-3 py-2"
-                onClick={handleLogout}
-              >
-                <h1 className="text-md">LOG OUT</h1>
-                <ArrowUpRight size={18} color="#0F0F0F" />
-              </div>
-            </MagneticButton>
+              <MagneticButton>
+                <div
+                  className="flex items-center gap-1 cursor-pointer bg-[#adf73f] hover:bg-[#9ee232] text-black font-semibold rounded-full px-4 py-2 transition-colors"
+                  onClick={handleLogout}
+                >
+                  <span className="text-xs tracking-wider">LOG OUT</span>
+                  <ArrowUpRight size={16} className="text-black" />
+                </div>
+              </MagneticButton>
             </>
           ) : (
             <>
@@ -159,11 +164,14 @@ export default function Navbar({
               </Link>
               <MagneticButton>
                 <div
-                  className="flex items-center gap-1 cursor-pointer bg-[#adf73f] text-black rounded-[20px] px-3 py-2"
-                  onClick={() => router.push("/signup")}
+                  className="flex items-center gap-1 cursor-pointer bg-[#adf73f] hover:bg-[#9ee232] text-black font-semibold rounded-full px-4 py-2 transition-colors"
+                  onClick={() => {
+                    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+                    router.push(token ? "/dashboard" : "/signup");
+                  }}
                 >
-                  <h1 className="text-md">GET STARTED</h1>
-                  <ArrowUpRight size={18} color="#0F0F0F" />
+                  <span className="text-xs tracking-wider">GET STARTED</span>
+                  <ArrowUpRight size={16} className="text-black" />
                 </div>
               </MagneticButton>
             </>
@@ -171,16 +179,22 @@ export default function Navbar({
         </div>
       </div>
 
+      {/* Mobile Toggle Button */}
       <div className="md:hidden flex items-center z-50">
-        <button onClick={toggleMenu}>
-          {isOpen ? <X size={25} /> : <Menu size={25} />}
+        <button
+          onClick={toggleMenu}
+          className="text-white p-2 rounded-lg bg-[#141414] border border-[#242424]"
+          aria-label="Toggle menu"
+        >
+          {isOpen ? <X size={22} /> : <Menu size={22} />}
         </button>
       </div>
 
+      {/* Mobile Menu Dropdown */}
       {isOpen && isMounted && (
         <div
           ref={menuRef}
-          className="absolute top-16 right-5 bg-[#ffffff] rounded-lg flex flex-col justify-end items-center gap-2 min-w-35 p-4 text-xl z-40 opacity-0"
+          className="absolute top-14 right-0 bg-[#141414] border border-[#242424] rounded-2xl flex flex-col justify-end items-stretch gap-2 p-4 text-sm font-medium z-40 opacity-0 shadow-2xl"
         >
           {MOBILE_LINKS.map((label, i) => (
             <button
@@ -188,9 +202,12 @@ export default function Navbar({
               ref={(el) => {
                 if (el) linksRef.current[i] = el;
               }}
-              className="cursor-pointer opacity-0"
+              className="cursor-pointer opacity-0 text-left py-2 px-3 rounded-lg text-gray-300 hover:text-black hover:bg-[#adf73f] transition-colors"
               onClick={() => {
                 if (label === "LOG OUT") handleLogout();
+                else if (label === "DASHBOARD") router.push("/dashboard");
+                else if (label === "SIGN IN") router.push("/login");
+                else if (label === "SIGN UP") router.push("/signup");
                 closeMenu();
               }}
             >
@@ -199,6 +216,6 @@ export default function Navbar({
           ))}
         </div>
       )}
-    </div>
+    </nav>
   );
 }

@@ -1,6 +1,6 @@
 from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text, JSON
 from sqlalchemy.sql import func
-from app.database import Base
+from backend.database import Base
 from sqlalchemy.orm import relationship, Mapped, mapped_column
 
 class User(Base):

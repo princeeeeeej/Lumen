@@ -1,10 +1,10 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.config import settings
-from app.database import engine, Base
-from app.routes import auth as auth_routes
-from app.routes import documents as document_routes
-from app.routes import chat as chat_routes
+from backend.config import settings
+from backend.database import engine, Base
+from backend.routes import auth as auth_routes
+from backend.routes import documents as document_routes
+from backend.routes import chat as chat_routes
 
 
 app = FastAPI(title=settings.app_name)

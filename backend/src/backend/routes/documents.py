@@ -5,11 +5,11 @@ import uuid
 import fitz
 import re
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.models import User, Document, Message
-from app.database import get_db
-from app.auth import get_current_user
-from app.schemas import DocumentOut, MessageOut
-from app.rag.ingestion import process_document
+from backend.models import User, Document, Message
+from backend.database import get_db
+from backend.auth import get_current_user
+from backend.schemas import DocumentOut, MessageOut
+from backend.rag.ingestion import process_document
 from sqlalchemy import select
 from typing import List
 

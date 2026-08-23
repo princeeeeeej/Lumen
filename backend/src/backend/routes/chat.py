@@ -2,11 +2,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy import desc
-from app.database import get_db
-from app.models import User, Document, Message
-from app.schemas import ChatRequest, ChatResponse
-from app.auth import get_current_user
-from app.rag.graph import build_rag_graph, run_rag_stream
+from backend.database import get_db
+from backend.models import User, Document, Message
+from backend.schemas import ChatRequest, ChatResponse
+from backend.auth import get_current_user
+from backend.rag.graph import build_rag_graph, run_rag_stream
 from fastapi.responses import StreamingResponse
 import json
 

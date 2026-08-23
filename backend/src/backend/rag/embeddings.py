@@ -1,6 +1,6 @@
 from sentence_transformers import SentenceTransformer
 
-from app.config import settings
+from backend.config import settings
 
 _model = None
 

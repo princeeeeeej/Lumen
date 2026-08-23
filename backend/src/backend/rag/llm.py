@@ -1,5 +1,5 @@
 from groq import Groq
-from app.config import settings
+from backend.config import settings
 
 _client = None
 
@@ -10,7 +10,7 @@ def get_llm_client():
     return _client
 
 def generate_answer(context: str, question: str, chat_history: list = None) -> str:
-    from app.rag.prompts import RAG_SYSTEM_PROMPT, RAG_USER_TEMPLATE
+    from backend.rag.prompts import RAG_SYSTEM_PROMPT, RAG_USER_TEMPLATE
 
     user_prompt = RAG_USER_TEMPLATE.format(context=context, question=question)
     client = get_llm_client()
@@ -30,7 +30,7 @@ def generate_answer(context: str, question: str, chat_history: list = None) -> s
 
 
 def generate_answer_stream(context: str, question: str, chat_history: list = None):
-    from app.rag.prompts import RAG_SYSTEM_PROMPT, RAG_USER_TEMPLATE
+    from backend.rag.prompts import RAG_SYSTEM_PROMPT, RAG_USER_TEMPLATE
 
     user_prompt = RAG_USER_TEMPLATE.format(context=context, question=question)
     client = get_llm_client()

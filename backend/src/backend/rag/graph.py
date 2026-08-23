@@ -1,8 +1,8 @@
 from typing import TypedDict, Optional
 from langgraph.graph import StateGraph, END
-from app.rag.embeddings import embed_texts
-from app.rag.vectorstore import query_store
-from app.rag.llm import generate_answer, get_llm_client
+from backend.rag.embeddings import embed_texts
+from backend.rag.vectorstore import query_store
+from backend.rag.llm import generate_answer, get_llm_client
 
 class RAGState(TypedDict):
     question: str
@@ -89,9 +89,9 @@ def route_after_grade(state: RAGState) -> str:
     return "generate"
 
 def run_rag_stream(question: str, document_id: int, chat_history: list = None):
-    from app.rag.embeddings import embed_texts
-    from app.rag.vectorstore import query_store
-    from app.rag.llm import generate_answer_stream, get_llm_client
+    from backend.rag.embeddings import embed_texts
+    from backend.rag.vectorstore import query_store
+    from backend.rag.llm import generate_answer_stream, get_llm_client
 
     question_lower = question.lower().strip()
     greetings = ["hi", "hello", "hey", "thanks", "thank you"]

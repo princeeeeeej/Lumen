@@ -1,6 +1,6 @@
-from app.rag.chunker import chunk_document
-from app.rag.embeddings import embed_texts
-from app.rag.vectorstore import add_chunks_to_store
+from backend.rag.chunker import chunk_document
+from backend.rag.embeddings import embed_texts
+from backend.rag.vectorstore import add_chunks_to_store
 
 def process_document(document_id: int, filepath: str) -> int:
     chunks = chunk_document(filepath)

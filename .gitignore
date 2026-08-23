@@ -22,3 +22,4 @@ build/
 *.tsbuildinfo
 backend/data/
 backend/docs/
+lumen_full_walkthrough.md
