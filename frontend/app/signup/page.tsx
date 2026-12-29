@@ -1,48 +1,11 @@
 "use client";
 
 import { ArrowRight, Mail, Lock } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useAuthForm } from "../../lib/useAuthForm";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 
 export default function SignUpPage() {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [loading, setLoading] = useState(false);
-  const router = useRouter();
-
-  useEffect(() => {
-    if (typeof window !== "undefined" && localStorage.getItem("token")) {
-      router.push("/dashboard");
-    }
-  }, [router]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-
-    try {
-      const response = await fetch("http://localhost:8000/api/auth/register", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ email, password }),
-      });
-
-      const data = await response.json();
-
-      if (response.ok) {
-        router.push("/login");
-      } else {
-        console.error("Sign up failed:", data.detail);
-      }
-    } catch (err) {
-      console.error("Network error:", err);
-    } finally{
-      setLoading(false);
-    }
-  };
+  const { email, setEmail, password, setPassword, loading, handleSubmit, toast } = useAuthForm("register");
 
   return (
     <div className="min-h-screen flex items-center justify-center px-6 bg-[#0c0c0c] text-white">
@@ -58,7 +21,8 @@ export default function SignUpPage() {
           Start asking <span className="font-light text-gray-400">smarter</span> questions.
         </h1>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        {toast}
+        <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
             <label className="text-xs tracking-widest text-gray-400 uppercase">
               Email
@@ -66,7 +30,7 @@ export default function SignUpPage() {
             <div className="flex items-center gap-2 border border-[#242424] bg-[#141414] rounded-xl px-4 py-3 focus-within:border-[#adf73f] transition-colors">
               <Mail size={18} className="text-gray-400 shrink-0" />
               <input
-                type="email"
+                type="email" autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
@@ -83,7 +47,7 @@ export default function SignUpPage() {
             <div className="flex items-center gap-2 border border-[#242424] bg-[#141414] rounded-xl px-4 py-3 focus-within:border-[#adf73f] transition-colors">
               <Lock size={18} className="text-gray-400 shrink-0" />
               <input
-                type="password"
+                type="password" autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
@@ -93,6 +57,7 @@ export default function SignUpPage() {
             </div>
           </div>
 
+          <p className="text-xs text-gray-400">Use 15 to 256 characters for your password.</p>
           <button
             type="submit"
             disabled={loading}

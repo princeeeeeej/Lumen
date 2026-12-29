@@ -51,7 +51,7 @@ export default function DashboardLayout({
     const fetchUser = async () => {
       const token = localStorage.getItem('token');
       if (!token) {
-        router.push('/login');
+        router.replace('/login');
         return;
       }
 
@@ -65,10 +65,11 @@ export default function DashboardLayout({
           setEmail(data.email);
           fetchDocs();
         } else {
-          router.push('/login');
+          router.replace('/login');
         }
       } catch (err) {
         console.error(err);
+        router.replace('/login');
       } finally {
         setUserLoading(false);
       }
@@ -80,7 +81,7 @@ export default function DashboardLayout({
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('token_type');
-    router.push('/login');
+    router.replace('/login');
   };
 
   const handleFile = async (file: File) => {
@@ -322,7 +323,7 @@ export default function DashboardLayout({
 
         {/* Primary Content Container */}
         <main className="flex-1 overflow-auto bg-[#080808] w-full">
-          {children}
+          {email && !userLoading && children}
         </main>
       </div>
     </div>

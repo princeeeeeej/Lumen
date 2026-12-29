@@ -1,20 +1,20 @@
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from datetime import datetime
 
 class UserCreate(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(min_length=15, max_length=256)
 
 class UserLogin(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(max_length=4096)
 
 class UserOut(BaseModel):
     id: int
     email: EmailStr
     created_at: datetime
 
-    class config:
+    class Config:
         from_attributes = True
 
 class Token(BaseModel):

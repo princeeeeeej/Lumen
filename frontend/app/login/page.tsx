@@ -1,50 +1,11 @@
 "use client";
 
 import { ArrowRight, Mail, Lock } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useAuthForm } from "../../lib/useAuthForm";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 
 export default function LoginPage() {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [loading, setLoading] = useState(false);
-  const router = useRouter();
-
-  useEffect(() => {
-    if (typeof window !== "undefined" && localStorage.getItem("token")) {
-      router.push("/dashboard");
-    }
-  }, [router]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-
-    try {
-      const response = await fetch("http://localhost:8000/api/auth/login", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ email, password }),
-      });
-
-      const data = await response.json();
-
-      if (response.ok) {
-        localStorage.setItem("token", data.access_token);
-        localStorage.setItem("token_type", data.token_type);
-        router.push("/dashboard");
-      } else {
-        console.error("Login failed:", data.detail);
-      }
-    } catch (err) {
-      console.error("Network error:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { email, setEmail, password, setPassword, loading, handleSubmit, toast } = useAuthForm("login");
 
   return (
     <div className="min-h-screen flex items-center justify-center px-6 bg-[#0c0c0c] text-white">
@@ -60,7 +21,8 @@ export default function LoginPage() {
           Log in to <span className="font-light text-gray-400">continue</span>.
         </h1>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        {toast}
+        <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
             <label className="text-xs tracking-widest text-gray-400 uppercase">
               Email
@@ -68,7 +30,7 @@ export default function LoginPage() {
             <div className="flex items-center gap-2 border border-[#242424] bg-[#141414] rounded-xl px-4 py-3 focus-within:border-[#adf73f] transition-colors">
               <Mail size={18} className="text-gray-400 shrink-0" />
               <input
-                type="email"
+                type="email" autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
@@ -93,7 +55,7 @@ export default function LoginPage() {
             <div className="flex items-center gap-2 border border-[#242424] bg-[#141414] rounded-xl px-4 py-3 focus-within:border-[#adf73f] transition-colors">
               <Lock size={18} className="text-gray-400 shrink-0" />
               <input
-                type="password"
+                type="password" autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
