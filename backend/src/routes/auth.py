@@ -6,10 +6,10 @@ from starlette.concurrency import run_in_threadpool
 from fastapi import Request, APIRouter, HTTPException, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
-from backend.database import get_db
-from backend.models import User
-from backend.schemas import UserCreate, UserLogin, UserOut, Token
-from backend.auth import DUMMY_HASH, hash_password, verify_password, create_access_token, get_current_user
+from src.database import get_db
+from src.models import User
+from src.schemas import UserCreate, UserLogin, UserOut, Token
+from src.auth import DUMMY_HASH, hash_password, verify_password, create_access_token, get_current_user
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 

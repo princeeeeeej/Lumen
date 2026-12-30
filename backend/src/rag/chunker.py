@@ -21,6 +21,8 @@ def chunk_text(text: str, chunk_size: int = 1000, overlap:int = 200) -> list[str
 
 def chunk_document(filepath: str, chunk_size: int = 1000, overlap: int = 200) -> list[dict]:
     pages = extract_text_by_page(filepath)
-    full_text = " ".join([page["text"] for page in pages])
-    text_chunks = chunk_text(chunk_size=chunk_size, overlap=overlap, text=full_text)
-    return [{"text" : chunk, "page_number": 0} for chunk in text_chunks]
+    return [
+        {"text": chunk, "page_number": page["page_number"]}
+        for page in pages
+        for chunk in chunk_text(page["text"], chunk_size, overlap)
+    ]

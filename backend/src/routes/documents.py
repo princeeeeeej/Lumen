@@ -5,13 +5,13 @@ import uuid
 import fitz
 import re
 from sqlalchemy.ext.asyncio import AsyncSession
-from backend.models import User, Document, Message
-from backend.database import get_db
-from backend.auth import get_current_user
-from backend.schemas import DocumentOut, MessageOut
-from backend.rag.ingestion import process_document
 from sqlalchemy import select
 from typing import List
+from src.models import User, Document, Message
+from src.database import get_db
+from src.auth import get_current_user
+from src.schemas import DocumentOut, MessageOut
+from src.rag.ingestion import process_document
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
 
@@ -32,6 +32,8 @@ async def upload_document(
     clean_name = sanitize_filename(file.filename)
     safe_name = f"{uuid.uuid4()}_{clean_name}"
     filepath = os.path.join(UPLOAD_DIR, safe_name)
+
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
 
     contents = await file.read()
     with open(filepath, "wb") as f:
@@ -129,7 +131,7 @@ async def get_chat_history(
         raise HTTPException(status_code=404, detail="Document not found")
 
     result = await db.execute(
-        select(Message).where(Message.document_id == document_id).order_by(Message.created_at)
+        select(Message).where(Message.document_id == document_id).order_by(Message.created_at, Message.id)
     )
 
     return result.scalars().all()

@@ -1,6 +1,7 @@
 from groq import Groq
-from backend.config import settings
+from src.config import settings
 
+GROQ_MODEL = "openai/gpt-oss-20b"
 _client = None
 
 def get_llm_client():
@@ -10,7 +11,7 @@ def get_llm_client():
     return _client
 
 def generate_answer(context: str, question: str, chat_history: list = None) -> str:
-    from backend.rag.prompts import RAG_SYSTEM_PROMPT, RAG_USER_TEMPLATE
+    from src.rag.prompts import RAG_SYSTEM_PROMPT, RAG_USER_TEMPLATE
 
     user_prompt = RAG_USER_TEMPLATE.format(context=context, question=question)
     client = get_llm_client()
@@ -22,7 +23,8 @@ def generate_answer(context: str, question: str, chat_history: list = None) -> s
 
     response = client.chat.completions.create(
         messages=messages,
-        model="groq/compound-mini",
+        model=GROQ_MODEL,
+        reasoning_effort="low",
         max_tokens=1024,
         temperature=0.1
     )
@@ -30,7 +32,7 @@ def generate_answer(context: str, question: str, chat_history: list = None) -> s
 
 
 def generate_answer_stream(context: str, question: str, chat_history: list = None):
-    from backend.rag.prompts import RAG_SYSTEM_PROMPT, RAG_USER_TEMPLATE
+    from src.rag.prompts import RAG_SYSTEM_PROMPT, RAG_USER_TEMPLATE
 
     user_prompt = RAG_USER_TEMPLATE.format(context=context, question=question)
     client = get_llm_client()
@@ -42,13 +44,16 @@ def generate_answer_stream(context: str, question: str, chat_history: list = Non
 
     stream = client.chat.completions.create(
         messages=messages,
-        model="groq/compound-mini",
+        model=GROQ_MODEL,
+        reasoning_effort="low",
         max_tokens=1024,
         temperature=0.1,
         stream=True
     )
 
     for chunk in stream:
+        if not chunk.choices:
+            continue
         content = chunk.choices[0].delta.content
         if content:
             yield content

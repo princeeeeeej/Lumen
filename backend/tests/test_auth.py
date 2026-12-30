@@ -4,8 +4,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 
-from backend.database import Base, get_db
-from backend.routes.auth import router, _attempts
+from src.database import Base, get_db
+from src.routes.auth import router, _attempts
 
 
 class AuthTests(unittest.TestCase):

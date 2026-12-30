@@ -9,7 +9,7 @@ import {
   LogOut,
   Menu,
   Plus,
-  Trash2,
+  Check,
   Upload,
   X,
 } from 'lucide-react';
@@ -79,53 +79,60 @@ export default function DashboardLayout({
   }, [router, fetchDocs]);
 
   const handleLogout = () => {
+    setSelectedDoc(null);
+    setDocs([]);
     localStorage.removeItem('token');
     localStorage.removeItem('token_type');
     router.replace('/login');
   };
 
-  const handleFile = async (file: File) => {
-    if (file.type !== 'application/pdf') return;
-    setUploading(true);
-    const token = localStorage.getItem('token');
-    const formData = new FormData();
-    formData.append('file', file);
-
-    try {
-      const res = await fetch(`${API_BASE}/api/documents/upload`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-        body: formData,
-      });
-
-      if (res.ok) {
-        fetchDocs();
-      } else {
-        fetchDocs();
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setUploading(false);
+  const [progress, setProgress] = useState(0);
+  const [uploadError, setUploadError] = useState('');
+  const handleFile = (file: File) => {
+    if (uploading) return;
+    setSidebarOpen(false);
+    if (!file.name.toLowerCase().endsWith('.pdf') || !file.size) {
+      setUploadError('Choose a non-empty PDF file.');
+      return;
     }
+    setUploadError('');
+    setProgress(0);
+    setUploading(true);
+    const form = new FormData();
+    form.append('file', file);
+    const request = new XMLHttpRequest();
+    request.open('POST', API_BASE + '/api/documents/upload');
+    request.setRequestHeader('Authorization', 'Bearer ' + localStorage.getItem('token'));
+    request.responseType = 'json';
+    request.upload.onprogress = event => {
+      if (event.lengthComputable) setProgress(Math.floor(event.loaded * 100 / event.total));
+    };
+    request.upload.onload = () => setProgress(100);
+    request.onload = () => {
+      const result = request.response;
+      if (request.status >= 200 && request.status < 300 && result?.status === 'indexed') {
+        setSelectedDoc(result);
+      } else {
+        setUploadError(typeof result?.detail === 'string' ? result.detail : 'Could not index this PDF. Try a PDF with selectable text.');
+      }
+      fetchDocs();
+    };
+    request.onerror = () => setUploadError('Upload interrupted. Check your connection and try again.');
+    request.onloadend = () => setUploading(false);
+    request.send(form);
   };
 
-  const handleDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault();
-      setDragActive(false);
-      const file = e.dataTransfer.files?.[0];
-      if (file) handleFile(file);
-    },
-    [handleFile]
-  );
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragActive(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) handleFile(file);
+  };
 
   return (
-    <div className="h-screen flex flex-col bg-[#0c0c0c] text-white">
+    <div className="h-dvh flex flex-col font-sans bg-[#0c0c0c] text-white">
       {/* Top Header */}
-      <header className="flex justify-between items-center px-4 md:px-6 py-3 border-b border-[#242424] shrink-0">
+      <header className="flex justify-between items-center px-3 md:px-6 py-3 border-b border-[#242424] shrink-0">
         <div className="flex items-center gap-3">
           {/* Mobile Hamburger Button */}
           <button
@@ -147,23 +154,23 @@ export default function DashboardLayout({
             <div className="hidden md:block h-4 w-36 bg-[#1a1a1a] rounded-md animate-pulse border border-[#242424]" />
           ) : (
             email && (
-              <span className="hidden md:inline text-[#888] text-sm max-w-[150px] lg:max-w-none truncate">
+              <span className="hidden md:inline text-[#888] text-sm max-w-[150px] lg:max-w-[30vw] truncate">
                 {email}
               </span>
             )
           )}
 
           {/* Upload Button */}
-          <label className="flex items-center gap-1.5 text-[#0c0c0c] text-xs md:text-sm font-semibold bg-[#adf73f] hover:bg-[#9ee232] rounded-[10px] px-3 py-2 cursor-pointer transition-colors">
+          <label className="focus-within:ring-2 focus-within:ring-white flex items-center gap-1.5 text-[#0c0c0c] text-xs md:text-sm font-semibold bg-[#adf73f] hover:bg-[#9ee232] rounded-[10px] px-3 py-2 cursor-pointer transition-colors">
             <Plus size={16} />
             <span className="hidden sm:inline">UPLOAD DOCUMENT</span>
             <span className="sm:hidden">UPLOAD</span>
             <input
-              type="file"
+              type="file" disabled={uploading}
               accept="application/pdf"
-              className="hidden"
+              className="sr-only"
               onChange={(e) => {
-                const file = e.target.files?.[0];
+                const file = e.target.files?.[0]; e.target.value = "";
                 if (file) handleFile(file);
               }}
             />
@@ -171,7 +178,7 @@ export default function DashboardLayout({
 
           {/* Logout Button */}
           <button
-            onClick={handleLogout}
+            aria-label="Log out" onClick={handleLogout}
             className="flex items-center gap-1.5 text-xs md:text-sm font-medium text-[#0c0c0c] bg-gray-300 hover:bg-red-500 hover:text-white rounded-[10px] px-3 py-2 transition-colors cursor-pointer"
           >
             <LogOut size={15} />
@@ -179,6 +186,24 @@ export default function DashboardLayout({
           </button>
         </div>
       </header>
+
+      {uploading && (
+        <div role="status" className="flex items-center gap-3 px-5 py-3 text-sm font-sans text-zinc-200 bg-zinc-900">
+          <Loader2 className="animate-spin text-[#adf73f]" size={16} />
+          {progress === 100 ? 'Indexing PDF. Large documents can take a few minutes.' : (
+            <>
+              Uploading {progress}%
+              <progress aria-label="PDF upload" className="accent-[#adf73f] h-1 flex-1" max={100} value={progress} />
+            </>
+          )}
+        </div>
+      )}
+      {uploadError && (
+        <div role="alert" className="flex justify-between px-5 py-3 text-sm font-sans text-red-200 bg-red-950">
+          {uploadError}
+          <button aria-label="Dismiss error" onClick={() => setUploadError('')}><X size={16} /></button>
+        </div>
+      )}
 
       {/* Main Body Layout */}
       <div className="flex flex-1 overflow-hidden relative">
@@ -208,18 +233,18 @@ export default function DashboardLayout({
               }}
               onDragLeave={() => setDragActive(false)}
               onDrop={handleDrop}
-              className={`flex flex-col border border-dashed rounded-[10px] p-4 items-center justify-center gap-1 cursor-pointer transition-colors ${
+              className={`focus-within:ring-2 focus-within:ring-white flex flex-col border border-dashed rounded-[10px] p-4 items-center justify-center gap-1 cursor-pointer transition-colors ${
                 dragActive
                   ? 'border-[#adf73f] bg-[#adf73f]/10'
                   : 'border-[#333] hover:border-[#555] bg-[#141414]'
               }`}
             >
               <input
-                type="file"
+                type="file" disabled={uploading}
                 accept="application/pdf"
-                className="hidden"
+                className="sr-only"
                 onChange={(e) => {
-                  const file = e.target.files?.[0];
+                  const file = e.target.files?.[0]; e.target.value = "";
                   if (file) handleFile(file);
                 }}
               />
@@ -293,9 +318,9 @@ export default function DashboardLayout({
                       </span>
 
                       {doc.status === 'indexed' && isActive && (
-                        <Trash2
+                        <Check
                           size={14}
-                          className="text-red-400 hover:text-red-500 shrink-0 transition-colors"
+                          className="text-[#adf73f] shrink-0 transition-colors"
                         />
                       )}
 
@@ -322,7 +347,7 @@ export default function DashboardLayout({
         </aside>
 
         {/* Primary Content Container */}
-        <main className="flex-1 overflow-auto bg-[#080808] w-full">
+        <main className="min-w-0 flex-1 overflow-auto bg-[#080808] w-full">
           {email && !userLoading && children}
         </main>
       </div>

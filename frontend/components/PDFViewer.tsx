@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Document, Page, pdfjs } from 'react-pdf';
 
 import 'react-pdf/dist/Page/TextLayer.css';
@@ -15,11 +15,17 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
 interface PDFViewerProps {
   documentId: number;
   token: string;
+  view: {page: number; answer: string};
+  onPage: (page: number) => void;
+  onTopic: (topic: string) => void;
 }
 
-export default function PDFViewer({ documentId, token }: PDFViewerProps) {
+export default function PDFViewer({ documentId, token, view, onPage, onTopic }: PDFViewerProps) {
   const [numPages, setNumPages] = useState<number>(1);
-  const [pageNumber, setPageNumber] = useState<number>(1);
+  const pageNumber = Math.min(numPages, view.page);
+  useEffect(() => {
+    containerRef.current?.scrollTo({ top: 0 });
+  }, [view]);
   const [containerWidth, setContainerWidth] = useState<number>(600);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -58,22 +64,37 @@ export default function PDFViewer({ documentId, token }: PDFViewerProps) {
     [token]
   );
 
+  const highlightSource = useCallback(() => {
+    if (!view.answer) return;
+    const normalize = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const answer = ' ' + normalize(view.answer) + ' ';
+    const spans = containerRef.current?.querySelectorAll<HTMLElement>('.textLayer span[role="presentation"]');
+    let first: HTMLElement | undefined;
+    spans?.forEach(span => {
+      const words = normalize(span.textContent ?? '').split(' ');
+      const matches = words.some((_, i) => i >= 3 &&
+        answer.includes(' ' + words.slice(i - 3, i + 1).join(' ') + ' '));
+      span.classList.toggle('source-match', matches);
+      if (matches) first ??= span;
+    });
+    first?.scrollIntoView({ block: 'center' });
+  }, [view]);
+
   const onDocumentLoadSuccess = ({ numPages }: { numPages: number }) => {
     setNumPages(numPages);
-    setPageNumber(1);
   };
 
   return (
     <div className="flex flex-col h-full w-full bg-[#0b0b0b] overflow-hidden">
       {/* Document Controls Top Bar */}
       <div className="flex items-center justify-between px-4 py-2 bg-[#121212] border-b border-[#242424] text-xs text-gray-300 shrink-0">
-        <span className="truncate font-medium">PDF Document</span>
+        <span className="truncate font-medium">{view.answer ? 'Cited page' : 'PDF Document'}</span>
 
         {/* Pagination Actions */}
         <div className="flex items-center gap-2">
           <button
             disabled={pageNumber <= 1}
-            onClick={() => setPageNumber((prev) => Math.max(prev - 1, 1))}
+            onClick={() => onPage(pageNumber - 1)}
             className="p-1 rounded hover:bg-[#222] disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
             aria-label="Previous Page"
           >
@@ -86,7 +107,7 @@ export default function PDFViewer({ documentId, token }: PDFViewerProps) {
 
           <button
             disabled={pageNumber >= numPages}
-            onClick={() => setPageNumber((prev) => Math.min(prev + 1, numPages))}
+            onClick={() => onPage(pageNumber + 1)}
             className="p-1 rounded hover:bg-[#222] disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
             aria-label="Next Page"
           >
@@ -103,7 +124,14 @@ export default function PDFViewer({ documentId, token }: PDFViewerProps) {
         <Document
           file={file}
           options={options}
-          onLoadSuccess={onDocumentLoadSuccess}
+          onLoadSuccess={pdf => {
+            onDocumentLoadSuccess(pdf);
+            pdf.getPage(1).then(page => page.getTextContent()).then(({ items }) => {
+              const title = items.flatMap(item => 'str' in item ? [item.str.trim()] : [])
+                .find(line => line.length >= 6 && line.length <= 65 && !/@|https?:|www\.|[?!.]$/.test(line));
+              if (title) onTopic(title);
+            }).catch(() => onTopic(''));
+          }}
           loading={
             <div className="flex h-64 w-full items-center justify-center gap-2 text-gray-400 text-xs">
               <Loader2 className="h-5 w-5 animate-spin text-[#adf73f]" />
@@ -117,9 +145,11 @@ export default function PDFViewer({ documentId, token }: PDFViewerProps) {
           }
         >
           <Page
+            key={pageNumber}
             pageNumber={pageNumber}
             width={containerWidth > 0 ? containerWidth : 300}
             renderAnnotationLayer
+            onRenderTextLayerSuccess={highlightSource}
             renderTextLayer
             className="shadow-2xl rounded-sm overflow-hidden"
           />

@@ -2,12 +2,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy import desc
-from backend.database import get_db
-from backend.models import User, Document, Message
-from backend.schemas import ChatRequest, ChatResponse
-from backend.auth import get_current_user
-from backend.rag.graph import build_rag_graph, run_rag_stream
+from src.database import get_db
+from src.models import User, Document, Message
+from src.schemas import ChatRequest, ChatResponse
+from src.auth import get_current_user
+from src.rag.graph import build_rag_graph, run_rag_stream
 from fastapi.responses import StreamingResponse
+from starlette.concurrency import iterate_in_threadpool
 import json
 
 
@@ -42,7 +43,7 @@ async def chat(
     history_result = await db.execute(
         select(Message)
         .where(Message.document_id == document.id)
-        .order_by(desc(Message.created_at))
+        .order_by(desc(Message.created_at), desc(Message.id))
         .limit(6)
     )
     history_msgs = history_result.scalars().all()
@@ -88,7 +89,7 @@ async def chat_stream(
     history_result = await db.execute(
         select(Message)
         .where(Message.document_id == document.id)
-        .order_by(desc(Message.created_at))
+        .order_by(desc(Message.created_at), desc(Message.id))
         .limit(6)
     )
     history_msgs = history_result.scalars().all()
@@ -98,7 +99,8 @@ async def chat_stream(
         full_answer = ""
         final_sources = []
 
-        for event in run_rag_stream(request.question, document.id, chat_history=chat_history):
+        events = run_rag_stream(request.question, document.id, chat_history=chat_history)
+        async for event in iterate_in_threadpool(events):
             if event["type"] == "token":
                 full_answer += event["content"]
                 yield f"data: {json.dumps({'token': event['content']})}\n\n"

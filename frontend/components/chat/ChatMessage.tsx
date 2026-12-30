@@ -14,12 +14,16 @@ interface ChatMessageProps {
   message: MessageData;
   isLastMessage: boolean;
   sending: boolean;
+  onSource: (page: number) => void;
+  onRetry?: () => void;
 }
 
 export default function ChatMessage({
   message,
   isLastMessage,
   sending,
+  onSource,
+  onRetry,
 }: ChatMessageProps) {
   const isUser = message.role === 'user';
   const isGenerating = sending && isLastMessage && !isUser;
@@ -65,14 +69,22 @@ export default function ChatMessage({
               Sources:
             </span>
             {message.sources.map((srcPage) => (
-              <span
+              <button
+                aria-label={`Open PDF page ${srcPage}`}
+                onClick={() => onSource(srcPage)}
                 key={srcPage}
-                className="text-[10px] bg-[#242424] text-[#adf73f] px-1.5 py-0.5 rounded border border-[#383838] font-mono"
+                className="cursor-pointer hover:border-[#adf73f] text-xs bg-[#242424] text-[#adf73f] px-2 py-1 rounded border border-[#383838] font-mono"
               >
                 p. {srcPage}
-              </span>
+              </button>
             ))}
           </div>
+        )}
+        {onRetry && !isUser && !sending && (
+          <button className="mt-3 text-xs text-zinc-400 hover:text-[#adf73f] cursor-pointer"
+            title="Generate a new response and keep the previous one" onClick={onRetry}>
+            Regenerate
+          </button>
         )}
       </div>
     </div>

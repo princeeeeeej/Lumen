@@ -7,6 +7,7 @@ import dynamic from 'next/dynamic';
 import MobileTabs from '@/components/chat/MobileTabs';
 import ChatMessage, { MessageData } from '@/components/chat/ChatMessage';
 import ChatInput from '@/components/chat/ChatInput';
+import { readChatStream } from '@/lib/chatStream';
 
 const PDFViewer = dynamic(() => import('@/components/PDFViewer'), {
   ssr: false,
@@ -19,20 +20,31 @@ const PDFViewer = dynamic(() => import('@/components/PDFViewer'), {
 });
 
 export default function DashboardPage() {
+  const { selectedDoc } = useDocumentStore();
+  return <DocumentChat key={selectedDoc?.id} />;
+}
+
+function DocumentChat() {
+  const activeStream = useRef<AbortController | null>(null);
+  useEffect(() => () => activeStream.current?.abort(), []);
   const [question, setQuestion] = useState('');
   const { selectedDoc } = useDocumentStore();
   const [messages, setMessages] = useState<MessageData[]>([]);
-  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [loadingMessages, setLoadingMessages] = useState(true);
   const [sending, setSending] = useState(false);
 
   // Mobile Tab Toggle State: 'chat' | 'pdf'
   const [mobileTab, setMobileTab] = useState<'chat' | 'pdf'>('chat');
 
+  const [view, setView] = useState({ page: 1, answer: '' });
+  const [topic, setTopic] = useState('');
+  const [historyError, setHistoryError] = useState(false);
+  const follow = useRef(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll chat to bottom
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (follow.current) messagesEndRef.current?.scrollIntoView({ block: 'end' });
   };
 
   useEffect(() => {
@@ -40,12 +52,9 @@ export default function DashboardPage() {
   }, [messages, sending]);
 
   useEffect(() => {
-    if (!selectedDoc) {
-      setMessages([]);
-      return;
-    }
+    if (!selectedDoc) return;
+    const controller = new AbortController();
     const fetchMessages = async () => {
-      setLoadingMessages(true);
 
       try {
         const token = localStorage.getItem('token');
@@ -53,6 +62,7 @@ export default function DashboardPage() {
         const res = await fetch(
           `http://localhost:8000/api/documents/${selectedDoc.id}/history`,
           {
+            signal: controller.signal,
             headers: {
               Authorization: `Bearer ${token}`,
             },
@@ -60,21 +70,23 @@ export default function DashboardPage() {
         );
 
         if (!res.ok) {
-          setMessages([]);
+          setHistoryError(true);
           return;
         }
 
         const data: MessageData[] = await res.json();
-        setMessages(data);
+        setMessages(data.map(m => ({ ...m, sources: m.sources?.filter(p => p > 0) })));
       } catch (err) {
+        if (controller.signal.aborted) return;
         console.error(err);
-        setMessages([]);
+        setHistoryError(true);
       } finally {
-        setLoadingMessages(false);
+        if (!controller.signal.aborted) setLoadingMessages(false);
       }
     };
 
     fetchMessages();
+    return () => controller.abort();
   }, [selectedDoc]);
 
   if (!selectedDoc) {
@@ -86,12 +98,15 @@ export default function DashboardPage() {
     );
   }
 
-  const sendQuestion = async () => {
-    if (!selectedDoc || !question.trim() || sending) return;
+  const sendQuestion = async (prompt?: string) => {
+    const currentQuestion = (prompt ?? question).trim();
+    if (!selectedDoc || !currentQuestion || sending || loadingMessages || activeStream.current) return;
+    const controller = new AbortController();
+    activeStream.current = controller;
 
     const token = localStorage.getItem('token');
-    const currentQuestion = question.trim();
-    setQuestion('');
+    follow.current = true;
+    if (!prompt) setQuestion('');
     setSending(true);
 
     setMessages((prev) => [
@@ -109,7 +124,8 @@ export default function DashboardPage() {
     ]);
 
     try {
-      const response = await fetch('http://127.0.0.1:8000/api/chat/stream', {
+      const response = await fetch('http://localhost:8000/api/chat/stream', {
+        signal: controller.signal,
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -125,7 +141,7 @@ export default function DashboardPage() {
         let errorMsg = 'Failed to generate answer. Please try again.';
         try {
           const errData = await response.json();
-          if (errData.detail) errorMsg = errData.detail;
+          if (typeof errData.detail === 'string') errorMsg = errData.detail;
         } catch {
           // ignore json parse error
         }
@@ -147,71 +163,30 @@ export default function DashboardPage() {
         throw new Error('Readable stream not supported');
       }
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        const chunk = decoder.decode(value, { stream: true });
-
-        for (const line of chunk.split('\n')) {
-          if (!line.startsWith('data: ')) continue;
-
-          const data = line.replace('data: ', '').trim();
-
-          if (data === '[DONE]') break;
-
-          try {
-            const parsed = JSON.parse(data);
-
-            if (parsed.token) {
-              setMessages((prev) => {
-                const copy = [...prev];
-                const lastMsg = copy[copy.length - 1];
-                if (lastMsg && lastMsg.role === 'assistant') {
-                  copy[copy.length - 1] = {
-                    ...lastMsg,
-                    content: lastMsg.content + parsed.token,
-                  };
-                }
-                return copy;
-              });
-            }
-
-            if (parsed.sources) {
-              setMessages((prev) => {
-                const copy = [...prev];
-                const lastMsg = copy[copy.length - 1];
-                if (lastMsg && lastMsg.role === 'assistant') {
-                  copy[copy.length - 1] = {
-                    ...lastMsg,
-                    sources: parsed.sources,
-                  };
-                }
-                return copy;
-              });
-            }
-          } catch {
-            // Ignore malformed SSE chunks gracefully
-          }
-        }
+      for await (const event of readChatStream(response.body)) {
+        setMessages(prev => {
+          const last = prev[prev.length - 1];
+          if (last?.role !== 'assistant') return prev;
+          return [...prev.slice(0, -1), {
+            ...last,
+            content: last.content + (event.token ?? ''),
+            sources: event.sources ?? last.sources,
+          }];
+        });
       }
     } catch (err) {
-      console.error(err);
-      setMessages((prev) => {
-        const copy = [...prev];
-        const lastMsg = copy[copy.length - 1];
-        if (lastMsg && lastMsg.role === 'assistant' && !lastMsg.content) {
-          copy[copy.length - 1] = {
-            ...lastMsg,
-            content: 'Connection error or generation failed. Please try again.',
-          };
-        }
-        return copy;
+      if (!controller.signal.aborted) console.error(err);
+      setMessages(prev => {
+        const last = prev[prev.length - 1];
+        if (last?.role !== 'assistant') return prev;
+        return [...prev.slice(0, -1), {
+          ...last,
+          content: last.content + (controller.signal.aborted
+            ? '\n\n_Generation stopped._' : '\n\n_Response interrupted. Try again._'),
+        }];
       });
     } finally {
+      activeStream.current = null;
       setSending(false);
     }
   };
@@ -223,11 +198,14 @@ export default function DashboardPage() {
 
       {/* PDF View Container */}
       <div
-        className={`w-full md:w-1/2 h-full border-r border-[#242424] flex-1 ${
+        className={`min-h-0 min-w-0 w-full md:w-1/2 border-r border-[#242424] flex-1 ${
           mobileTab === 'pdf' ? 'block' : 'hidden md:block'
         }`}
       >
         <PDFViewer
+          view={view}
+          onPage={(page) => setView({ page, answer: '' })}
+          onTopic={setTopic}
           documentId={selectedDoc.id}
           token={localStorage.getItem('token') ?? ''}
         />
@@ -235,25 +213,47 @@ export default function DashboardPage() {
 
       {/* Chat Conversation Container */}
       <div
-        className={`w-full md:w-1/2 flex flex-col h-full flex-1 ${
+        className={`min-h-0 min-w-0 w-full md:w-1/2 flex-col flex-1 ${
           mobileTab === 'chat' ? 'flex' : 'hidden md:flex'
         }`}
       >
         {/* Messages Stream */}
-        <div className="flex-1 overflow-y-auto p-3 md:p-4 space-y-4">
+        <div onScroll={e => {
+          const el = e.currentTarget;
+          follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        }} className="flex-1 overflow-y-auto p-3 md:p-4 space-y-4">
           {loadingMessages ? (
             <div className="flex h-full items-center justify-center">
               <Loader2 className="animate-spin text-[#adf73f]" size={24} />
             </div>
+          ) : historyError ? (
+            <p role="alert" className="text-sm text-amber-200">Could not load chat history. Refresh to retry.</p>
           ) : messages.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-full text-[#666] text-sm">
-              <p>Ask your first question about this document.</p>
+            <div className="flex flex-col justify-center min-h-full mx-auto max-w-sm gap-2 font-sans">
+              <p className="truncate text-xs text-zinc-400">{selectedDoc.filename}</p>
+              <h2 className="text-xl font-medium mb-3">What would you like to know?</h2>
+              {[
+                topic ? `What does this PDF say about ${topic}?` : 'What are the main ideas in this PDF?',
+                'Explain the key terms in simple language.',
+                'Give me three review questions with answers.',
+              ].map(prompt => (
+                <button key={prompt} onClick={() => sendQuestion(prompt)}
+                  className="text-left text-sm text-zinc-300 border border-zinc-800 rounded-xl px-4 py-3 hover:border-[#adf73f] hover:text-white cursor-pointer">
+                  {prompt}
+                </button>
+              ))}
             </div>
           ) : (
             messages.map((message, index) => (
               <ChatMessage
                 key={index}
                 message={message}
+                onSource={page => {
+                  setView({ page, answer: message.content });
+                  setMobileTab('pdf');
+                }}
+                onRetry={index === messages.length - 1 && messages[index - 1]?.role === 'user'
+                  ? () => sendQuestion(messages[index - 1].content) : undefined}
                 isLastMessage={index === messages.length - 1}
                 sending={sending}
               />
@@ -266,7 +266,9 @@ export default function DashboardPage() {
         <ChatInput
           question={question}
           setQuestion={setQuestion}
-          onSend={sendQuestion}
+          disabled={loadingMessages}
+          onStop={() => activeStream.current?.abort()}
+          onSend={() => sendQuestion()}
           sending={sending}
         />
       </div>

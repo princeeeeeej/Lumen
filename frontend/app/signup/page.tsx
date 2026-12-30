@@ -8,7 +8,7 @@ export default function SignUpPage() {
   const { email, setEmail, password, setPassword, loading, handleSubmit, toast } = useAuthForm("register");
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-6 bg-[#0c0c0c] text-white">
+    <div className="min-h-dvh flex items-center justify-center px-5 py-8 sm:px-8 font-sans bg-[#0c0c0c] text-white">
       <div className="w-full max-w-sm flex flex-col">
         <div className="flex items-center gap-2 mb-6 justify-center">
           <div className="w-2 h-2 rounded-full bg-[#adf73f]" />
@@ -17,7 +17,7 @@ export default function SignUpPage() {
           </span>
         </div>
 
-        <h1 className="text-4xl md:text-5xl text-center leading-tight mb-8 font-bold">
+        <h1 className="text-[clamp(2rem,7vw,2.75rem)] text-balance text-center leading-tight mb-7 font-semibold tracking-tight">
           Start asking <span className="font-light text-gray-400">smarter</span> questions.
         </h1>
 
@@ -34,7 +34,7 @@ export default function SignUpPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="bg-transparent outline-none w-full text-sm text-white placeholder:text-gray-600"
+                className="bg-transparent outline-none w-full min-w-0 text-base sm:text-sm text-white placeholder:text-gray-600"
                 required
               />
             </div>
@@ -51,7 +51,7 @@ export default function SignUpPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="bg-transparent outline-none w-full text-sm text-white placeholder:text-gray-600"
+                className="bg-transparent outline-none w-full min-w-0 text-base sm:text-sm text-white placeholder:text-gray-600"
                 required
               />
             </div>

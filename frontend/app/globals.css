@@ -2,6 +2,10 @@
 @import "react-pdf/dist/Page/TextLayer.css";
 @import "react-pdf/dist/Page/AnnotationLayer.css";
 
+.katex-display { overflow-x: auto; padding-block: .3rem; }
+
+.textLayer span.source-match { background-color: rgb(186 244 72 / 45%); }
+
 @layer base {
   html,
   body {
@@ -13,15 +17,131 @@
   }
 }
 
-@keyframes marquee {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(-50%);
-  }
+.landing {
+  --gutter: clamp(1rem, 4vw, 5rem);
+  --space: clamp(1rem, 3dvh, 2.75rem);
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: radial-gradient(ellipse 46% 50% at 50% 40%, #adf73f0e, transparent);
 }
 
-.animate-marquee {
-  animation: marquee 25s linear infinite;
+.landing-nav {
+  margin-inline: var(--gutter);
+  padding-block: clamp(.75rem, 2.5dvh, 2rem);
+}
+
+.landing-hero {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space);
+  padding: var(--space) var(--gutter);
+  text-align: center;
+}
+
+.hero-heading, .hero-details {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.hero-heading h1 {
+  margin-top: var(--space);
+  font-size: clamp(3rem, min(9.8vw, 16dvh), 12rem);
+  line-height: 1.1;
+  letter-spacing: -.025em;
+}
+
+.hero-heading em {
+  font-weight: 400;
+  letter-spacing: -.055em;
+  padding-inline-end: .06em;
+}
+
+.hero-details h2 {
+  font-size: clamp(1.35rem, 2.25vw, 2.75rem);
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.hero-details p {
+  max-width: 56ch;
+  margin: calc(var(--space) * .45) auto var(--space);
+  font: clamp(.9375rem, 1.18vw, 1.3rem)/1.6 var(--font-sans);
+  color: #b3b3bc;
+  text-wrap: pretty;
+}
+
+.landing [inert] {
+  opacity: .35;
+  filter: blur(5px);
+}
+
+.tech-strip {
+  overflow: hidden;
+  padding-block: clamp(.75rem, 2.2dvh, 2rem);
+  padding-bottom: max(env(safe-area-inset-bottom), clamp(.75rem, 2.2dvh, 2rem));
+  border-top: 1px solid #282828;
+  background: #141414;
+}
+
+.tech-strip ul {
+  display: flex;
+  min-width: 100vw;
+  justify-content: space-around;
+}
+
+.tech-strip li {
+  display: flex;
+  align-items: center;
+  gap: clamp(1.25rem, 3vw, 4rem);
+  padding-inline-start: clamp(1.25rem, 3vw, 4rem);
+  font: 600 clamp(.75rem, .9vw, 1.125rem)/1.4 var(--font-sans);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: #adf73f;
+}
+
+.tech-strip li::after {
+  content: "";
+  width: .35rem;
+  height: .35rem;
+  border-radius: 50%;
+  background: #484848;
+}
+
+@keyframes marquee {
+  to { transform: translateX(-50%); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .animate-marquee { animation: marquee 30s linear infinite; }
+  .tech-strip:hover .animate-marquee { animation-play-state: paused; }
+}
+
+@media (max-width: 39.999rem), (max-aspect-ratio: 4/5) {
+  .hero-heading h1 { font-size: clamp(2.5rem, min(17vw, 10dvh), 8rem); }
+  .hero-heading em { display: block; }
+  .hero-details p { max-width: 39ch; }
+}
+
+@media (max-height: 42rem) {
+  .landing { --space: clamp(.5rem, 2dvh, .875rem); }
+  .landing-nav, .tech-strip { padding-block: .5rem; }
+}
+
+@media (orientation: landscape) and (max-height: 33rem) and (min-width: 34rem) {
+  .landing-hero {
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: var(--gutter);
+  }
+  .hero-heading h1 { font-size: min(8vw, 16dvh); }
+  .hero-heading em { display: block; }
+  .hero-details h2 { font-size: 1.125rem; }
+  .hero-details p { font-size: .875rem; line-height: 1.4; }
 }

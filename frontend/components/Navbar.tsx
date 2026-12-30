@@ -4,7 +4,7 @@ import gsap from "gsap";
 import { ArrowUpRight, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Dispatch, SetStateAction, useEffect, useRef, useState } from "react";
+import { Dispatch, SetStateAction, useEffect, useSyncExternalStore, useRef, useState } from "react";
 import ScrambleTextPlugin from "gsap/ScrambleTextPlugin";
 
 gsap.registerPlugin(ScrambleTextPlugin);
@@ -21,13 +21,13 @@ function NavLink({ children }: { children: string }) {
 
   return (
     <div
-      className="relative overflow-hidden h-[1.2em] cursor-pointer text-gray-300 hover:text-white transition-colors"
+      className="relative overflow-hidden h-[1.4em] leading-[1.4] whitespace-nowrap cursor-pointer text-gray-300 hover:text-white transition-colors"
       onMouseEnter={handleEnter}
       onMouseLeave={handleLeave}
     >
       <div ref={innerRef} className="flex flex-col">
         <span>{children}</span>
-        <span className="text-[#adf73f]">{children}</span>
+        <span aria-hidden className="text-[#adf73f]">{children}</span>
       </div>
     </div>
   );
@@ -59,26 +59,36 @@ function ScrambleText() {
     gsap.from(titleRef.current, { scrambleText: "#%&$0", duration: 0.8 });
   }, []);
 
-  return <h1 ref={titleRef} className="text-3xl text-white font-bold tracking-wide">Lumen</h1>;
+  return <span ref={titleRef} className="text-3xl text-white font-bold tracking-wide">Lumen</span>;
+}
+
+function subscribeAuth(update: () => void) {
+  window.addEventListener("storage", update);
+  return () => window.removeEventListener("storage", update);
 }
 
 export default function Navbar({
   isOpen,
   setIsOpen,
 }: {
-  isOpen: Boolean;
+  isOpen: boolean;
   setIsOpen: Dispatch<SetStateAction<boolean>>;
 }) {
   const [isMounted, setIsMounted] = useState(false);
-  const [isAuthed, setIsAuthed] = useState(false);
+  const isAuthed = useSyncExternalStore(subscribeAuth, () => !!localStorage.getItem("token"), () => false);
   const navContainer = useRef(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const linksRef = useRef<HTMLButtonElement[]>([]);
   const router = useRouter();
 
+
+
   useEffect(() => {
-    setIsAuthed(!!localStorage.getItem("token"));
-  }, []);
+    const desktop = window.matchMedia("(min-width: 48rem)");
+    const close = () => setIsOpen(false);
+    desktop.addEventListener("change", close);
+    return () => desktop.removeEventListener("change", close);
+  }, [setIsOpen]);
 
   const MOBILE_LINKS = isAuthed
     ? ["FEATURES", "PIPELINE", "DASHBOARD", "LOG OUT"]
@@ -105,13 +115,14 @@ export default function Navbar({
   };
 
   const toggleMenu = () => {
-    isOpen ? closeMenu() : openMenu();
+    if (isOpen) closeMenu();
+    else openMenu();
   };
 
   const handleLogout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("token_type");
-    setIsAuthed(false);
+    window.dispatchEvent(new Event("storage"));
     router.push("/");
   };
 
@@ -127,7 +138,7 @@ export default function Navbar({
   }, [isOpen]);
 
   return (
-    <nav className="flex justify-between items-center mx-4 md:mx-8 my-5 relative z-50">
+    <nav className="landing-nav relative z-50 flex items-center justify-between">
       <div className={`${isOpen ? "blur-xs" : "bg-transparent"}`}>
         <ScrambleText />
       </div>
@@ -135,7 +146,7 @@ export default function Navbar({
       {/* Desktop Navigation */}
       <div
         ref={navContainer}
-        className={`hidden md:flex items-center justify-between rounded-full py-1.5 px-2 gap-6 text-sm font-medium border border-[#242424] bg-[#141414] shadow-lg`}
+        className={`hidden md:flex font-sans text-xs tracking-wide items-center justify-between rounded-full py-1.5 px-2 gap-6 font-medium border border-[#242424] bg-[#141414] shadow-lg`}
       >
         <div className="flex gap-6 pl-4">
           <NavLink>FEATURES</NavLink>
@@ -185,6 +196,7 @@ export default function Navbar({
           onClick={toggleMenu}
           className="text-white p-2 rounded-lg bg-[#141414] border border-[#242424]"
           aria-label="Toggle menu"
+          aria-expanded={isOpen}
         >
           {isOpen ? <X size={22} /> : <Menu size={22} />}
         </button>
@@ -194,7 +206,7 @@ export default function Navbar({
       {isOpen && isMounted && (
         <div
           ref={menuRef}
-          className="absolute top-14 right-0 bg-[#141414] border border-[#242424] rounded-2xl flex flex-col justify-end items-stretch gap-2 p-4 text-sm font-medium z-40 opacity-0 shadow-2xl"
+          className="absolute top-full right-0 max-h-[70dvh] overflow-y-auto font-sans bg-[#141414] border border-[#242424] rounded-2xl flex flex-col justify-end items-stretch gap-2 p-4 text-sm font-medium z-40 opacity-0 shadow-2xl"
         >
           {MOBILE_LINKS.map((label, i) => (
             <button

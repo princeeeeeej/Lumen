@@ -1,6 +1,9 @@
 'use client';
 
 import ReactMarkdown from 'react-markdown';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import 'katex/dist/katex.min.css';
 import remarkGfm from 'remark-gfm';
 
 interface MarkdownRendererProps {
@@ -15,7 +18,8 @@ export default function MarkdownRenderer({
   return (
     <div className="text-xs sm:text-sm break-words overflow-hidden font-sans font-normal">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, remarkMath]}
+        rehypePlugins={[rehypeKatex]}
         components={{
           p: ({ children }) => (
             <p className="mb-2.5 last:mb-0 leading-relaxed text-gray-200 font-normal">
@@ -81,7 +85,7 @@ export default function MarkdownRenderer({
               {children}
             </td>
           ),
-          code({ className, children, ...props }) {
+          code({ className, children }) {
             const isInline =
               !className &&
               typeof children === 'string' &&
@@ -89,14 +93,12 @@ export default function MarkdownRenderer({
             return isInline ? (
               <code
                 className="px-1.5 py-0.5 rounded text-xs font-mono bg-[#242424] text-[#adf73f] border border-[#333]"
-                {...props}
               >
                 {children}
               </code>
             ) : (
               <code
                 className="block bg-[#121212] p-3 rounded-lg text-xs font-mono text-gray-200 overflow-x-auto border border-[#2a2a2a] my-2 leading-normal"
-                {...props}
               >
                 {children}
               </code>
